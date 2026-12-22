@@ -1,0 +1,72 @@
+@page "/admin/utakmice"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+@inject Posrednik Posrednik
+
+<PageTitle>Upravljanje utakmicama | Moj Basket</PageTitle>
+
+<h1>Upravljanje utakmicama</h1>
+<p><a class="glavno" href="/admin/utakmice/nova">+ Nova utakmica</a></p>
+
+@if (poruka is not null)
+{
+    <p class="poruka greska" role="alert">@poruka</p>
+}
+
+<table class="tabela">
+    <thead>
+        <tr><th>Utakmica</th><th>Hala</th><th>Početak</th><th>Takmičenje</th><th>Prodato</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var u in utakmice)
+        {
+            <tr @key="u.Id">
+                <td>@u.Domacin <em>vs</em> @u.Gost</td>
+                <td>@u.Dvorana</td>
+                <td>@u.Pocetak.ToString("dd.MM.yyyy. HH:mm")</td>
+                <td>@u.Takmicenje</td>
+                <td>@(u.Ukupno - u.Slobodno) / @u.Ukupno</td>
+                <td class="akcije">
+                    <a class="sporedno" href="/admin/utakmice/@u.Id">Izmeni</a>
+                    <button class="sporedno" @onclick="() => zaBrisanje = u">Obriši</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (zaBrisanje is not null)
+{
+    <PotvrdaDijalog Naslov="Brisanje utakmice" Opasno="true" OnDa="Obrisi" OnNe="() => zaBrisanje = null">
+        <p>Da li želiš da obrišeš utakmicu <b>@zaBrisanje.Domacin vs @zaBrisanje.Gost</b> (@zaBrisanje.Pocetak.ToString("dd.MM.yyyy. HH:mm"))?</p>
+        <p class="rok">Ova radnja se ne može poništiti.</p>
+    </PotvrdaDijalog>
+}
+
+@code {
+    private List<Application.Utakmice.UtakmicaListItemDto> utakmice = [];
+    private Application.Utakmice.UtakmicaListItemDto? zaBrisanje;
+    private string? poruka;
+
+    protected override async Task OnInitializedAsync() => await Ucitaj();
+
+    private async Task Ucitaj() =>
+        utakmice = await Posrednik.Posalji(new Application.Utakmice.Queries.SearchUtakmiceQuery());
+
+    private async Task Obrisi()
+    {
+        if (zaBrisanje is null) return;
+        var id = zaBrisanje.Id;
+        zaBrisanje = null;
+        poruka = null;
+        try
+        {
+            await Posrednik.Posalji(new Application.Utakmice.Commands.DeleteUtakmicaCommand(id));
+        }
+        catch (Exception e) when (Poruke.Poznata(e))
+        {
+            poruka = Poruke.Tekst(e);
+        }
+        await Ucitaj();
+    }
+}

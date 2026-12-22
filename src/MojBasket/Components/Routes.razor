@@ -1,0 +1,23 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="ruta">
+        <AuthorizeRouteView RouteData="ruta" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <h1>Zabranjen pristup</h1>
+                    <p class="prazno">Nemaš dozvolu za ovu stranicu. <a href="/">Nazad na utakmice</a></p>
+                }
+                else
+                {
+                    <RedirectToLogin />
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <h1>Stranica ne postoji</h1>
+            <a href="/">Nazad na utakmice</a>
+        </LayoutView>
+    </NotFound>
+</Router>

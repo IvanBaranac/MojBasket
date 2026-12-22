@@ -1,0 +1,26 @@
+<div class="dijalog-pozadina">
+    <div class="dijalog" role="dialog" aria-modal="true" aria-labelledby="dijalog-naslov">
+        <h2 id="dijalog-naslov">@Naslov</h2>
+        <div class="dijalog-tekst">@ChildContent</div>
+        <div class="akcije">
+            <button type="button" class="sporedno" @ref="dugmeNe" @onclick="OnNe">Ne</button>
+            <button type="button" class="@(Opasno ? "opasno" : "glavno")" @ref="dugmeDa" @onclick="OnDa">Da</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Naslov { get; set; } = "";
+    [Parameter] public bool Opasno { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnDa { get; set; }
+    [Parameter] public EventCallback OnNe { get; set; }
+
+    private ElementReference dugmeDa;
+    private ElementReference dugmeNe;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await (Opasno ? dugmeNe : dugmeDa).FocusAsync();
+    }
+}

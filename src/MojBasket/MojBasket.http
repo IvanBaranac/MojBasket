@@ -1,0 +1,138 @@
+### Moj Basket: ručno testiranje REST API-ja (VS Code REST Client / Visual Studio .http)
+### Pokreni aplikaciju (dotnet run --project src/MojBasket) pa klikni "Send Request" iznad svakog zahteva.
+
+@host = http://localhost:5050
+
+### 1) Prijava kupca: u odgovoru kopiraj "token" i ubaci ga ispod u @kupac
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "ivan.baranac@gmail.com", "lozinka": "ivan1234" }
+
+### 2) Prijava administratora
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "admin@mojbasket.com", "lozinka": "Admin123" }
+
+@kupac = ZALIJEPI_TOKEN_KUPCA
+@admin = ZALIJEPI_TOKEN_ADMINA
+
+### 3) 400: prazna prijava
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "", "lozinka": "" }
+
+### 4) 401: pogrešna lozinka
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "ivan.baranac@gmail.com", "lozinka": "pogresna" }
+
+### 5) 201: registracija
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "novi@primjer.com", "lozinka": "abc12345", "ime": "Novi", "prezime": "Kupac" }
+
+### 6) 401: bez tokena
+GET {{host}}/api/utakmice/v1
+
+### 7) 200: lista utakmica, pretraga po timu, tagu, takmičenju
+GET {{host}}/api/utakmice/v1
+Authorization: Bearer {{kupac}}
+
+###
+GET {{host}}/api/utakmice/v1?tim=part&tag=Derbi&takmicenje=aba&samoSlobodne=true
+Authorization: Bearer {{kupac}}
+
+### 8) 200 / 404: jedna utakmica
+GET {{host}}/api/utakmice/v1/1
+Authorization: Bearer {{kupac}}
+
+###
+GET {{host}}/api/utakmice/v1/999
+Authorization: Bearer {{kupac}}
+
+### 9) Takmičenja (1:N) i tagovi (M:N)
+GET {{host}}/api/takmicenja/aba/utakmice
+Authorization: Bearer {{kupac}}
+
+###
+GET {{host}}/api/takmicenja/xx/utakmice
+Authorization: Bearer {{kupac}}
+
+###
+GET {{host}}/api/tagovi
+Authorization: Bearer {{kupac}}
+
+### 10) 403: kupac ne sme kreirati utakmicu
+POST {{host}}/api/utakmice/v1
+Authorization: Bearer {{kupac}}
+Content-Type: application/json
+
+{ "domacin": "Mega", "gost": "Studentski centar", "dvorana": "Hala 1", "pocetak": "2027-03-01T20:00:00", "takmicenjeKod": "kup" }
+
+### 11) 201: admin kreira utakmicu (sa tagovima i dodatnim svojstvima, EAV)
+POST {{host}}/api/utakmice/v1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{
+  "domacin": "Mega", "gost": "Studentski centar", "dvorana": "Hala 1",
+  "pocetak": "2027-03-01T20:00:00", "takmicenjeKod": "kup",
+  "tagIds": [1, 2],
+  "atributi": [ { "naziv": "Kolo", "vrednost": "7" } ]
+}
+
+### 12) 400: neispravni podaci (isti tim, prazna hala, nepostojeće takmičenje)
+POST {{host}}/api/utakmice/v1
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "domacin": "X", "gost": "X", "dvorana": "", "pocetak": "2020-01-01T00:00:00", "takmicenjeKod": "zz" }
+
+### 13) 409: ista hala u isto vreme (pokreni zahtev 11 dva puta)
+
+### 14) 204 / 404: izmena
+PUT {{host}}/api/utakmice/v1/5
+Authorization: Bearer {{admin}}
+Content-Type: application/json
+
+{ "domacin": "Mega Basket", "gost": "Studentski centar", "dvorana": "Hala 1", "pocetak": "2027-03-01T20:00:00", "takmicenjeKod": "kup", "tagIds": [3], "atributi": [] }
+
+### 15) Sala: rezervacija sedišta (30 sekundi), 409 ako ga drži neko drugi
+POST {{host}}/api/utakmice/v1/1/rezervacije/A1
+Authorization: Bearer {{kupac}}
+
+###
+GET {{host}}/api/utakmice/v1/1/sala
+Authorization: Bearer {{kupac}}
+
+###
+DELETE {{host}}/api/utakmice/v1/1/rezervacije/A1
+Authorization: Bearer {{kupac}}
+
+### 16) Kupovina (rezerviše i kupuje); 409 ako je sedište prodato ili ih ima više od 6
+POST {{host}}/api/utakmice/v1/1/kupi
+Authorization: Bearer {{kupac}}
+Content-Type: application/json
+
+{ "sjedista": ["A1", "A2", "H14"] }
+
+### 17) Računi
+GET {{host}}/api/racuni/v1
+Authorization: Bearer {{kupac}}
+
+### Zameni KOD kodom računa iz prethodnog odgovora
+GET {{host}}/api/racuni/v1/KOD/pdf
+Authorization: Bearer {{kupac}}
+
+### 18) 204 / 409 / 404: brisanje utakmice (409 ako su prodate karte)
+DELETE {{host}}/api/utakmice/v1/1
+Authorization: Bearer {{admin}}
+
+###
+DELETE {{host}}/api/utakmice/v1/5
+Authorization: Bearer {{admin}}

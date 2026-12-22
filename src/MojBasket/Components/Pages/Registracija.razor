@@ -1,0 +1,38 @@
+@page "/registracija"
+@attribute [AllowAnonymous]
+
+<PageTitle>Registracija | Moj Basket</PageTitle>
+
+<form class="prijava" method="post" action="/auth/registracija">
+    <AntiforgeryToken />
+    <div class="logo">Moj <span>Basket</span></div>
+    <h1>Registracija</h1>
+
+    @if (!string.IsNullOrEmpty(Greska))
+    {
+        <p class="poruka greska" role="alert">@Greska</p>
+    }
+
+    <label>
+        Ime
+        <input name="ime" autocomplete="given-name" required maxlength="50" autofocus />
+    </label>
+    <label>
+        Prezime
+        <input name="prezime" autocomplete="family-name" required maxlength="50" />
+    </label>
+    <label>
+        Email
+        <input name="email" type="email" autocomplete="username" required />
+    </label>
+    <label>
+        Lozinka (najmanje 6 znakova, bar jedna cifra)
+        <input name="lozinka" type="password" autocomplete="new-password" required minlength="6" />
+    </label>
+    <button type="submit" class="glavno">Napravi nalog</button>
+    <p class="podnozje">Već imaš nalog? <a href="/prijava">Prijavi se</a></p>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] public string? Greska { get; set; }
+}

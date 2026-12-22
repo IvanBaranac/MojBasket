@@ -1,0 +1,5 @@
+@inject NavigationManager Navigacija
+
+@code {
+    protected override void OnInitialized() => Navigacija.NavigateTo("/prijava", forceLoad: true);
+}

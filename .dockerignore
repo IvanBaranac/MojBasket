@@ -1,0 +1,10 @@
+**/bin
+**/obj
+.git
+src/Test
+**/*.db
+**/*.db-shm
+**/*.db-wal
+*.pdf
+*.md
+*.docx

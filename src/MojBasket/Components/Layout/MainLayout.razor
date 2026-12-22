@@ -1,0 +1,25 @@
+@inherits LayoutComponentBase
+
+<AuthorizeView>
+    <Authorized Context="stanje">
+        <header class="zaglavlje">
+            <a href="/" class="logo">Moj <span>Basket</span></a>
+            <nav>
+                <a href="/">Utakmice</a>
+                <a href="/moje-karte">Moje karte</a>
+                <AuthorizeView Roles="Admin" Context="admin">
+                    <a href="/admin/utakmice">Upravljanje utakmicama</a>
+                </AuthorizeView>
+                <span class="korisnik">@stanje.User.Identity?.Name</span>
+                <form method="post" action="/auth/odjava">
+                    <AntiforgeryToken />
+                    <button type="submit">Odjavi se</button>
+                </form>
+            </nav>
+        </header>
+    </Authorized>
+</AuthorizeView>
+
+<main>
+    @Body
+</main>

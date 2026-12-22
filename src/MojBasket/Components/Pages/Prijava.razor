@@ -1,0 +1,30 @@
+@page "/prijava"
+@attribute [AllowAnonymous]
+
+<PageTitle>Prijava | Moj Basket</PageTitle>
+
+<form class="prijava" method="post" action="/auth/prijava">
+    <AntiforgeryToken />
+    <div class="logo">Moj <span>Basket</span></div>
+    <h1>Prijava</h1>
+
+    @if (Greska)
+    {
+        <p class="poruka greska" role="alert">Email ili lozinka nisu tačni.</p>
+    }
+
+    <label>
+        Email
+        <input name="email" type="email" autocomplete="username" required autofocus />
+    </label>
+    <label>
+        Lozinka
+        <input name="lozinka" type="password" autocomplete="current-password" required />
+    </label>
+    <button type="submit" class="glavno">Prijavi se</button>
+    <p class="podnozje">Nemaš nalog? <a href="/registracija">Registruj se</a></p>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] public bool Greska { get; set; }
+}

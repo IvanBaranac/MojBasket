@@ -1,0 +1,289 @@
+@page "/utakmica/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IDisposable
+@inject Posrednik Posrednik
+@inject Obavestavac Obavestavac
+@inject TimeProvider Vreme
+@inject AuthenticationStateProvider Auth
+
+<PageTitle>Izbor sedišta | Moj Basket</PageTitle>
+
+@if (nepostoji)
+{
+    <h1>Utakmica ne postoji</h1>
+    <a href="/">Nazad na utakmice</a>
+}
+else if (utakmica is not null)
+{
+    <a href="/" class="nazad">← Sve utakmice</a>
+    <h1>@utakmica.Domacin <em>vs</em> @utakmica.Gost</h1>
+    <p class="podnaslov">@utakmica.Dvorana, @utakmica.Pocetak.ToString("dd.MM.yyyy. HH:mm") · @utakmica.Takmicenje</p>
+
+    @if (utakmica.Tagovi.Count > 0 || utakmica.Atributi.Count > 0)
+    {
+        <div class="detalji">
+            @foreach (var t in utakmica.Tagovi)
+            {
+                <span class="tag">@t.Naziv</span>
+            }
+            @foreach (var a in utakmica.Atributi)
+            {
+                <span class="atribut">@a.Naziv: <b>@a.Vrednost</b></span>
+            }
+        </div>
+    }
+
+    <ol class="koraci">
+        <li class="@(kupljeniKod is null ? "aktivan" : "gotov")">1. Izbor sedišta i kupovina</li>
+        <li class="@(kupljeniKod is null ? "" : "aktivan")">2. Račun</li>
+    </ol>
+
+    @if (kupljeniKod is not null)
+    {
+        <section class="uspeh">
+            <div class="kvacica">✓</div>
+            <h2>Kupovina je uspešna</h2>
+            <p>Račun br. <b>@kupljeniKod</b>. Karte su sačuvane i u sekciji Moje karte.</p>
+            <div class="akcije">
+                <a class="glavno" href="/api/racuni/v1/@kupljeniKod/pdf" target="_blank">Pogledaj račun (PDF)</a>
+                <button class="sporedno" @onclick="() => kupljeniKod = null">Kupi još karata</button>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="raspored">
+            <section class="dvorana">
+                <div class="parket"><span>PARKET</span></div>
+                @foreach (var red in sjedista.GroupBy(s => s.Red))
+                {
+                    <div class="red">
+                        <span class="slovo">@red.Key</span>
+                        @foreach (var s in red)
+                        {
+                            <button @key="s.Oznaka"
+                                    class="sjediste @Klasa(s)"
+                                    disabled="@Nedostupno(s.Oznaka)"
+                                    title="@Opis(s)"
+                                    @onclick="() => Klik(s.Oznaka)">
+                                @s.Broj
+                            </button>
+                        }
+                    </div>
+                }
+                <div class="legenda">
+                    <span><i class="vip"></i>VIP 60 €</span>
+                    <span><i class="parter"></i>Parter 30 €</span>
+                    <span><i class="tribina"></i>Tribina 15 €</span>
+                    <span><i class="izabrano"></i>Tvoj izbor</span>
+                    <span><i class="rezervisano"></i>Bira drugi kupac</span>
+                    <span><i class="prodano"></i>Prodato</span>
+                </div>
+            </section>
+
+            <aside class="korpa">
+                <h3>Tvoje karte</h3>
+                @if (Moja.Count == 0)
+                {
+                    <p>Klikni na slobodno sedište. Čuvamo ga za tebe 30 sekundi.</p>
+                }
+                else
+                {
+                    <ul class="izabrana">
+                        @foreach (var r in Moja)
+                        {
+                            var ostalo = Ostalo(r);
+                            <li @key="r.Oznaka">
+                                <b>@r.Oznaka</b>
+                                <span>@Cena(r.Oznaka) €</span>
+                                <span class="vreme @(ostalo <= 10 ? "hitno" : "")">@($"0:{ostalo:D2}")</span>
+                                <button aria-label="@($"Ukloni {r.Oznaka}")" @onclick="() => Klik(r.Oznaka)">✕</button>
+                            </li>
+                        }
+                    </ul>
+                    <p class="ukupno">@Moja.Sum(x => Cena(x.Oznaka)) €</p>
+                }
+                <button class="glavno" disabled="@(Moja.Count == 0)" @onclick="() => potvrda = true">Kupi karte</button>
+                @if (otkazano is not null)
+                {
+                    <p class="poruka otkazano" role="status">@otkazano</p>
+                }
+                @if (poruka is not null)
+                {
+                    <p class="poruka greska" role="alert">@poruka</p>
+                }
+            </aside>
+        </div>
+
+        @if (potvrda && Moja.Count > 0)
+        {
+            <PotvrdaDijalog Naslov="Potvrda kupovine" OnDa="Kupi" OnNe="() => potvrda = false">
+                <p>Da li želiš da kupiš karte za utakmicu <b>@utakmica.Domacin vs @utakmica.Gost</b>?</p>
+                <ul class="pregled">
+                    @foreach (var r in Moja)
+                    {
+                        <li><b>@r.Oznaka</b><span>@Cena(r.Oznaka) €</span></li>
+                    }
+                </ul>
+                <p class="ukupno-dijalog">Ukupno: <b>@Moja.Sum(x => Cena(x.Oznaka)) €</b></p>
+                <p class="rok">Rezervacija ističe za @($"0:{Ostalo(Moja[0]):D2}").</p>
+            </PotvrdaDijalog>
+        }
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Application.Utakmice.UtakmicaDetaljiDto? utakmica;
+    private List<Application.Sala.SjedisteDto> sjedista = [];
+    private Application.Sala.StanjeSaleDto stanje = new([], []);
+    private string ja = "";
+    private bool nepostoji;
+    private string? poruka;
+    private string? otkazano;
+    private string? kupljeniKod;
+    private bool potvrda;
+    private readonly CancellationTokenSource kraj = new();
+
+    private List<Application.Sala.RezervisanoSjedisteDto> Moja =>
+        stanje.Rezervisana.Where(x => x.KorisnikId == ja).OrderBy(x => x.Istice).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        ja = user.IdKorisnika();
+        try
+        {
+            utakmica = await Posrednik.Posalji(new Application.Utakmice.Queries.GetUtakmicaQuery(Id));
+            sjedista = await Posrednik.Posalji(new Application.Sala.Queries.GetSjedistaQuery());
+            stanje = await Posrednik.Posalji(new Application.Sala.Queries.GetStanjeSaleQuery(Id));
+        }
+        catch (Application.Exceptions.NotFoundException)
+        {
+            nepostoji = true;
+            return;
+        }
+        Obavestavac.Promenjena += NaPromenu;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && !nepostoji) _ = Otkucavaj();
+    }
+
+    private async Task Otkucavaj()
+    {
+        using var sat = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await sat.WaitForNextTickAsync(kraj.Token))
+            {
+                var istekla = Moja.Any(r => r.Istice <= Vreme.GetUtcNow().UtcDateTime);
+                if (istekla) await InvokeAsync(Osvezi);
+                else if (Moja.Count > 0) await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void NaPromenu(int utakmicaId)
+    {
+        if (utakmicaId == Id) _ = InvokeAsync(Osvezi);
+    }
+
+    private async Task Osvezi()
+    {
+        var pre = Moja;
+        try
+        {
+            stanje = await Posrednik.Posalji(new Application.Sala.Queries.GetStanjeSaleQuery(Id));
+        }
+        catch (Application.Exceptions.NotFoundException)
+        {
+            nepostoji = true;
+            StateHasChanged();
+            return;
+        }
+        var sada = Vreme.GetUtcNow().UtcDateTime;
+        var izgubljena = pre
+            .Where(x => !stanje.Prodana.Contains(x.Oznaka) && !stanje.Rezervisana.Any(r => r.Oznaka == x.Oznaka && r.KorisnikId == ja))
+            .ToList();
+        var istekla = izgubljena.Where(x => x.Istice <= sada).Select(x => x.Oznaka).ToList();
+        var otkazana = izgubljena.Where(x => x.Istice > sada).Select(x => x.Oznaka).ToList();
+        if (Moja.Count == 0) potvrda = false;
+        if (istekla.Count > 0)
+            poruka = $"Isteklo je 30 sekundi za: {string.Join(", ", istekla)}. Sedište je ponovo slobodno za sve.";
+        if (otkazana.Count > 0)
+            otkazano = $"Otkazana rezervacija: {string.Join(", ", otkazana)}.";
+        StateHasChanged();
+    }
+
+    private async Task Klik(string oznaka)
+    {
+        poruka = null;
+        otkazano = null;
+        try
+        {
+            if (stanje.Rezervisana.Any(r => r.Oznaka == oznaka && r.KorisnikId == ja))
+                await Posrednik.Posalji(new Application.Sala.Commands.OtkaziRezervacijuCommand(Id, ja, oznaka));
+            else
+                await Posrednik.Posalji(new Application.Sala.Commands.RezervisiSjedisteCommand(Id, ja, oznaka));
+        }
+        catch (Exception e) when (Poruke.Poznata(e))
+        {
+            poruka = Poruke.Tekst(e);
+        }
+        await Osvezi();
+    }
+
+    private async Task Kupi()
+    {
+        potvrda = false;
+        poruka = null;
+        otkazano = null;
+        try
+        {
+            var r = await Posrednik.Posalji(new Application.Sala.Commands.KupiKarteCommand(
+                Id, ja, Moja.Select(x => x.Oznaka).ToArray()));
+            kupljeniKod = r.Kod;
+        }
+        catch (Exception e) when (Poruke.Poznata(e))
+        {
+            poruka = Poruke.Tekst(e);
+        }
+        stanje = await Posrednik.Posalji(new Application.Sala.Queries.GetStanjeSaleQuery(Id));
+    }
+
+    private bool RezervisaoDrugi(string oznaka) =>
+        stanje.Rezervisana.Any(r => r.Oznaka == oznaka && r.KorisnikId != ja);
+
+    private bool Nedostupno(string oznaka) =>
+        stanje.Prodana.Contains(oznaka) || RezervisaoDrugi(oznaka);
+
+    private string Klasa(Application.Sala.SjedisteDto s)
+    {
+        if (stanje.Prodana.Contains(s.Oznaka)) return "prodano";
+        if (RezervisaoDrugi(s.Oznaka)) return "rezervisano";
+        return stanje.Rezervisana.Any(r => r.Oznaka == s.Oznaka) ? "izabrano" : s.ZonaKod;
+    }
+
+    private string Opis(Application.Sala.SjedisteDto s)
+    {
+        if (stanje.Prodana.Contains(s.Oznaka)) return $"{s.Oznaka}: prodato";
+        if (RezervisaoDrugi(s.Oznaka)) return $"{s.Oznaka}: trenutno bira drugi kupac";
+        return $"{s.Oznaka}: {s.Cena} €";
+    }
+
+    private int Cena(string oznaka) => sjedista.First(s => s.Oznaka == oznaka).Cena;
+
+    private int Ostalo(Application.Sala.RezervisanoSjedisteDto r) =>
+        Math.Clamp((int)Math.Ceiling((r.Istice - Vreme.GetUtcNow().UtcDateTime).TotalSeconds), 0, 30);
+
+    public void Dispose()
+    {
+        Obavestavac.Promenjena -= NaPromenu;
+        kraj.Cancel();
+    }
+}

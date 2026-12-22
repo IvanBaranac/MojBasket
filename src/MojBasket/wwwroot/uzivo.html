@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <title>SignalR | Moj Basket</title>
+  <style>
+    body { font-family: system-ui; background: #0b0d12; color: #eef0f4; max-width: 720px; margin: 30px auto; padding: 0 16px; }
+    #status { color: #ff7a1a; margin: 10px 0 20px; }
+    #mapa { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; }
+    span { padding: 10px 0; border-radius: 8px; background: #2563eb; font-size: 11px; text-align: center; }
+    span.nedostupno { background: #2a2f3b; color: #4b5363; }
+  </style>
+</head>
+<body>
+  <h1>Partizan vs Crvena zvezda</h1>
+  <p id="status">Povezivanje...</p>
+  <div id="mapa"></div>
+
+  <script src="lib/signalr.min.js"></script>
+  <script>
+    const ID = 1;
+    const status = document.getElementById("status");
+    const polja = {};
+
+    for (const red of "ABCDEFGH")
+      for (let broj = 1; broj <= 14; broj++) {
+        const p = document.createElement("span");
+        p.textContent = red + broj;
+        document.getElementById("mapa").appendChild(p);
+        polja[p.textContent] = p;
+      }
+
+    function prikazi(nedostupna) {
+      for (const [oznaka, p] of Object.entries(polja))
+        p.classList.toggle("nedostupno", nedostupna.includes(oznaka));
+    }
+
+    const veza = new signalR.HubConnectionBuilder()
+      .withUrl("/hub/utakmice", {
+        skipNegotiation: true,
+        transport: signalR.HttpTransportType.WebSockets
+      })
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => 2000 })
+      .build();
+
+    veza.on("StanjePromenjeno", p => prikazi(p.nedostupna));
+
+    async function pretplati() {
+      prikazi(await veza.invoke("Prati", ID));
+      status.textContent = "Povezano";
+    }
+
+    veza.onreconnecting(() => status.textContent = "Veza je prekinuta, spajam se ponovo...");
+    veza.onreconnected(pretplati);
+
+    async function pokreni() {
+      try { await veza.start(); await pretplati(); }
+      catch {
+        status.textContent = "Nema veze. Proveri da li si prijavljen u aplikaciju.";
+        setTimeout(pokreni, 2000);
+      }
+    }
+    pokreni();
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+@page "/moje-karte"
+@attribute [Authorize]
+@inject Posrednik Posrednik
+
+<PageTitle>Moje karte | Moj Basket</PageTitle>
+
+<h1>Moje karte</h1>
+
+@if (racuni.Count == 0)
+{
+    <p class="prazno">Još nemaš kupljenih karata. <a href="/">Pogledaj utakmice</a></p>
+}
+@foreach (var r in racuni)
+{
+    <article class="racun">
+        <div>
+            <h2>@r.Domacin <em>vs</em> @r.Gost</h2>
+            <p>@r.Dvorana, @r.Pocetak.ToString("dd.MM.yyyy. HH:mm")</p>
+            <p>Sedišta: <b>@string.Join(", ", r.Karte.Select(k => k.Sjediste))</b> · Ukupno: <b>@r.Ukupno €</b></p>
+        </div>
+        <a class="glavno" href="/api/racuni/v1/@r.Kod/pdf" target="_blank">Račun (PDF)</a>
+    </article>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Stanje { get; set; } = default!;
+
+    private List<Application.Racuni.RacunDto> racuni = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Stanje).User;
+        racuni = await Posrednik.Posalji(new Application.Racuni.Queries.GetMojiRacuniQuery(user.IdKorisnika()));
+    }
+}

@@ -1,0 +1,157 @@
+@page "/admin/utakmice/nova"
+@page "/admin/utakmice/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+@inject Posrednik Posrednik
+@inject NavigationManager Navigacija
+
+<PageTitle>@(Id is null ? "Nova utakmica" : "Izmena utakmice") | Moj Basket</PageTitle>
+
+<a href="/admin/utakmice" class="nazad">← Upravljanje utakmicama</a>
+<h1>@(Id is null ? "Nova utakmica" : "Izmena utakmice")</h1>
+
+@if (nepostoji)
+{
+    <p class="prazno">Utakmica ne postoji.</p>
+}
+else
+{
+    <EditForm Model="model" OnValidSubmit="Sacuvaj" class="forma">
+        <DataAnnotationsValidator />
+
+        @if (greske.Count > 0)
+        {
+            <ul class="poruka greska" role="alert">
+                @foreach (var g in greske) { <li>@g</li> }
+            </ul>
+        }
+
+        <label>Domaćin <InputText @bind-Value="model.Domacin" maxlength="100" /></label>
+        <label>Gost <InputText @bind-Value="model.Gost" maxlength="100" /></label>
+        <label>Hala <InputText @bind-Value="model.Dvorana" maxlength="100" /></label>
+        <label>Početak (lokalno vreme) <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="model.Pocetak" /></label>
+        <label>Takmičenje
+            <InputSelect @bind-Value="model.TakmicenjeKod">
+                @foreach (var t in takmicenja)
+                {
+                    <option value="@t.Kod">@t.Naziv</option>
+                }
+            </InputSelect>
+        </label>
+
+        <fieldset>
+            <legend>Oznake (tagovi)</legend>
+            @foreach (var t in tagovi)
+            {
+                <label class="kvaka">
+                    <input type="checkbox" checked="@model.TagIds.Contains(t.Id)" @onchange="e => PrebaciTag(t.Id, (bool)e.Value!)" />
+                    @t.Naziv
+                </label>
+            }
+        </fieldset>
+
+        <fieldset>
+            <legend>Dodatna svojstva (naziv i vrednost)</legend>
+            @foreach (var a in model.Atributi)
+            {
+                <div class="atribut-red">
+                    <input @bind="a.Naziv" placeholder="npr. Televizija" maxlength="50" />
+                    <input @bind="a.Vrednost" placeholder="npr. Arena Sport 1" maxlength="200" />
+                    <button type="button" class="sporedno" @onclick="() => model.Atributi.Remove(a)">✕</button>
+                </div>
+            }
+            <button type="button" class="sporedno" @onclick="() => model.Atributi.Add(new AtributUnos())">+ Dodaj svojstvo</button>
+        </fieldset>
+
+        <button type="submit" class="glavno">Sačuvaj</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private readonly Model model = new();
+    private List<Application.Takmicenja.TakmicenjeDto> takmicenja = [];
+    private List<Application.Tagovi.TagDto> tagovi = [];
+    private List<string> greske = [];
+    private bool nepostoji;
+
+    protected override async Task OnInitializedAsync()
+    {
+        takmicenja = await Posrednik.Posalji(new Application.Takmicenja.Queries.GetTakmicenjaQuery());
+        tagovi = await Posrednik.Posalji(new Application.Tagovi.Queries.GetTagoviQuery());
+
+        if (Id is null)
+        {
+            model.Pocetak = DateTime.Today.AddDays(14).AddHours(20);
+            model.TakmicenjeKod = takmicenja.FirstOrDefault()?.Kod ?? "";
+            return;
+        }
+
+        try
+        {
+            var u = await Posrednik.Posalji(new Application.Utakmice.Queries.GetUtakmicaQuery(Id.Value));
+            model.Domacin = u.Domacin;
+            model.Gost = u.Gost;
+            model.Dvorana = u.Dvorana;
+            model.Pocetak = u.Pocetak;
+            model.TakmicenjeKod = u.TakmicenjeKod;
+            model.TagIds = u.Tagovi.Select(t => t.Id).ToList();
+            model.Atributi = u.Atributi.Select(a => new AtributUnos { Naziv = a.Naziv, Vrednost = a.Vrednost }).ToList();
+        }
+        catch (Application.Exceptions.NotFoundException)
+        {
+            nepostoji = true;
+        }
+    }
+
+    private void PrebaciTag(int id, bool izabran)
+    {
+        if (izabran && !model.TagIds.Contains(id)) model.TagIds.Add(id);
+        if (!izabran) model.TagIds.Remove(id);
+    }
+
+    private async Task Sacuvaj()
+    {
+        greske = [];
+        var atributi = model.Atributi
+            .Where(a => !string.IsNullOrWhiteSpace(a.Naziv) || !string.IsNullOrWhiteSpace(a.Vrednost))
+            .Select(a => new Application.Utakmice.AtributVrednost(a.Naziv ?? "", a.Vrednost ?? ""))
+            .ToList();
+        try
+        {
+            if (Id is null)
+                await Posrednik.Posalji(new Application.Utakmice.Commands.CreateUtakmicaCommand(
+                    model.Domacin, model.Gost, model.Dvorana, model.Pocetak, model.TakmicenjeKod, model.TagIds, atributi));
+            else
+                await Posrednik.Posalji(new Application.Utakmice.Commands.UpdateUtakmicaCommand(
+                    Id.Value, model.Domacin, model.Gost, model.Dvorana, model.Pocetak, model.TakmicenjeKod, model.TagIds, atributi));
+            Navigacija.NavigateTo("/admin/utakmice");
+        }
+        catch (FluentValidation.ValidationException e)
+        {
+            greske = e.Errors.Select(x => x.ErrorMessage).Distinct().ToList();
+        }
+        catch (Exception e) when (Poruke.Poznata(e))
+        {
+            greske = [Poruke.Tekst(e)];
+        }
+    }
+
+    private class Model
+    {
+        public string Domacin { get; set; } = "";
+        public string Gost { get; set; } = "";
+        public string Dvorana { get; set; } = "";
+        public DateTime Pocetak { get; set; }
+        public string TakmicenjeKod { get; set; } = "";
+        public List<int> TagIds { get; set; } = [];
+        public List<AtributUnos> Atributi { get; set; } = [];
+    }
+
+    private class AtributUnos
+    {
+        public string? Naziv { get; set; }
+        public string? Vrednost { get; set; }
+    }
+}

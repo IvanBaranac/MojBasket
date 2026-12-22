@@ -1,0 +1,76 @@
+@page "/"
+@attribute [Authorize]
+@inject Posrednik Posrednik
+
+<PageTitle>Utakmice | Moj Basket</PageTitle>
+
+<h1>Utakmice</h1>
+
+<form class="filteri" method="get" action="/">
+    <label>Tim
+        <input name="tim" value="@Tim" placeholder="npr. Partizan" />
+    </label>
+    <label>Takmičenje
+        <select name="takmicenje">
+            <option value="">Sva</option>
+            @foreach (var t in takmicenja)
+            {
+                <option value="@t.Kod" selected="@(t.Kod == Takmicenje)">@t.Naziv</option>
+            }
+        </select>
+    </label>
+    <label>Oznaka
+        <select name="tag">
+            <option value="">Sve</option>
+            @foreach (var t in tagovi)
+            {
+                <option value="@t.Naziv" selected="@(t.Naziv == Tag)">@t.Naziv</option>
+            }
+        </select>
+    </label>
+    <label class="kvaka"><input type="checkbox" name="samoSlobodne" value="true" checked="@SamoSlobodne" /> Samo sa slobodnim mestima</label>
+    <button type="submit" class="glavno">Traži</button>
+    <a class="sporedno" href="/">Poništi</a>
+</form>
+
+<div class="utakmice">
+    @foreach (var u in utakmice)
+    {
+        <a class="kartica" href="/utakmica/@u.Id">
+            <time>@u.Pocetak.ToString("dd.MM.yyyy. HH:mm")</time>
+            <h2>@u.Domacin <em>vs</em> @u.Gost</h2>
+            <p>@u.Dvorana · @u.Takmicenje</p>
+            @if (u.Tagovi.Count > 0)
+            {
+                <div class="tagovi">@foreach (var t in u.Tagovi) { <span>@t</span> }</div>
+            }
+            <b data-slobodno="@u.Id" data-ukupno="@u.Ukupno">@(u.Slobodno > 0 ? $"Slobodno: {u.Slobodno} / {u.Ukupno}" : "Nema slobodnih mesta")</b>
+        </a>
+    }
+    @if (utakmice.Count == 0)
+    {
+        <p class="prazno">Nema utakmica za zadate filtere.</p>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Tim { get; set; }
+    [SupplyParameterFromQuery] public string? Takmicenje { get; set; }
+    [SupplyParameterFromQuery] public string? Tag { get; set; }
+    [SupplyParameterFromQuery] public bool SamoSlobodne { get; set; }
+
+    private List<Application.Utakmice.UtakmicaListItemDto> utakmice = [];
+    private List<Application.Takmicenja.TakmicenjeDto> takmicenja = [];
+    private List<Application.Tagovi.TagDto> tagovi = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        utakmice = await Posrednik.Posalji(new Application.Utakmice.Queries.SearchUtakmiceQuery(
+            string.IsNullOrWhiteSpace(Tim) ? null : Tim,
+            string.IsNullOrWhiteSpace(Takmicenje) ? null : Takmicenje,
+            string.IsNullOrWhiteSpace(Tag) ? null : Tag,
+            SamoSlobodne));
+        takmicenja = await Posrednik.Posalji(new Application.Takmicenja.Queries.GetTakmicenjaQuery());
+        tagovi = await Posrednik.Posalji(new Application.Tagovi.Queries.GetTagoviQuery());
+    }
+}
