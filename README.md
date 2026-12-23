@@ -1,6 +1,6 @@
 # Moj Basket
 
-Prodaja karata za košarkaške utakmice: kupci biraju sedišta na mapi hale (rezervacija 30 s, najviše 6), potvrđuju kupovinu u dijalogu (Da/Ne) i dobijaju PDF račun, a ostali kupci promene vide odmah (SignalR). Cene su u evrima (€). Administrator vodi utakmice, a brisanje se potvrđuje dijalogom (Da/Ne). Projektna dokumentacija je u fajlu `Moj Basket projektna dokumentacija.docx`, a objašnjenje svake linije koda u fajlu `Moj Basket objasnjenje koda.docx`.
+Prodaja karata za košarkaške utakmice: kupci biraju sedišta na mapi hale (rezervacija 30 s, najviše 6), potvrđuju kupovinu u dijalogu (Da/Ne) i dobijaju PDF račun, a ostali kupci promene vide odmah (SignalR). Cene su u evrima (€). Administrator vodi utakmice, a brisanje se potvrđuje dijalogom (Da/Ne).
 
 ## Pokretanje
 
